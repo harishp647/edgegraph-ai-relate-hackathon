@@ -13,7 +13,10 @@ st.caption("Explain infrastructure incidents through connected knowledge, not is
 
 with st.sidebar:
     st.header("Data source")
-    mode = st.radio("Mode", ["Demo (simulated)", "Live Jetson"], index=0)
+    # A stable URL makes the video demonstration repeatable.
+    requested_mode = st.query_params.get("mode", "demo")
+    mode = st.radio("Mode", ["Demo (simulated)", "Live Jetson"],
+                    index=1 if requested_mode == "live" else 0)
     ip = st.text_input("Jetson LAN IP", os.getenv("JETSON_IP", "192.168.1.170"))
     st.caption("Demo uses explicit synthetic metrics. Live mode requires accessible LAN APIs.")
     enable_ai = st.checkbox("Optional local Qwen explanation", value=False,
@@ -64,6 +67,24 @@ if metrics:
     a.metric("CPU", f"{metrics.get('cpu_usage_percent', 'n/a')}%")
     b.metric("RAM", f"{metrics.get('ram_usage_percent', 'n/a')}%")
     c.metric("GPU", f"{metrics.get('gpu_usage_percent', 'n/a')}%")
+
+st.subheader("Jetson Orin Nano — edge AI capabilities")
+cap1, cap2, cap3 = st.columns(3)
+with cap1:
+    st.markdown("**System telemetry · :8000**")
+    st.caption("FastAPI + psutil + tegrastats: actual CPU, RAM, GPU and temperatures in Live mode.")
+with cap2:
+    st.markdown("**YOLO11n computer vision · :8001**")
+    st.caption("GPU-accelerated object detection. This dashboard checks API health, not image inference.")
+with cap3:
+    st.markdown("**Local Qwen LLM · :8002**")
+    st.caption("Qwen2.5-1.5B-Instruct via llama.cpp on Jetson :8080. This dashboard checks gateway health.")
+
+if mode == "Live Jetson":
+    st.caption("LIVE Jetson service health: monitoring = {0}, vision = {1}, LLM = {2}.".format(
+        status.get("monitor", "unknown"), status.get("vision", "unknown"), status.get("llm", "unknown")))
+else:
+    st.caption("DEMO MODE: service labels describe real implemented capabilities; the displayed health and metrics are simulated.")
 
 symptoms = detect_symptoms(status)
 st.subheader("2. Cypher dependency analysis")
