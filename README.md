@@ -88,7 +88,11 @@ Use **Live Jetson** in the sidebar and set its LAN IP (previously `192.168.1.170
 
 This new project uses existing Jetson monitoring, YOLO and llama.cpp endpoints from the prior AI Engineering Lab, while graph schema, Relate persistence/queries, incident mapping and hackathon UI are the new hackathon implementation. The app does not autonomously repair services, execute commands, infer causality or require cloud AI keys.
 
-**AI disclosure:** ChatGPT (GPT-6) assisted in generating and documenting this prototype. The Jetson inference model is **Qwen2.5-1.5B-Instruct Q4_K_M** and optional vision model **YOLO11n**; they are runtime models, not code authors. Review and tests remain the developer's responsibility.
+### AI-assisted development and model attribution
+
+This hackathon prototype was developed with AI-assisted **code references and implementation guidance from OpenAI ChatGPT (GPT-6)** during the current development sessions. ChatGPT assisted with Python/Relate integration examples, Cypher graph design, Streamlit UI scaffolding, debugging, README and architecture documentation, and Playwright recording automation. The maintainer is responsible for reviewing the code, running the app, testing the integration, and submitting the project. This attribution does not imply that every line was authored or independently verified by GPT-6.
+
+**Other tools and models used:** ElevenLabs (AI-generated demo narration); **Qwen2.5-1.5B-Instruct Q4_K_M** (optional local Jetson LLM via llama.cpp); **YOLO11n** (optional Jetson computer vision service); **Relate by Neo4j** (embedded graph database, not a generative AI model). The running service-health checks in the dashboard do not themselves perform YOLO inference or Qwen text generation.
 
 **Hackathon:** [Relate by Neo4j Devpost](https://relate.devpost.com/). Add the GitHub topic **`relate`** in repository settings, record a genuine demo, and submit before **December 11, 2026 at 6:00 PM PST / 9:00 PM EST**.
 
