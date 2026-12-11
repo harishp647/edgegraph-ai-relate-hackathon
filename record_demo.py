@@ -1,102 +1,145 @@
-"""Record a silent ~110-second EdgeGraph AI hackathon demonstration.
+"""Record the Relate graph and Jetson capabilities in a <=2-minute silent demo.
 
-Uses deterministic Streamlit query parameters rather than dropdown selectors.
-Run while Streamlit is serving localhost:8507. Video saved under recordings/.
+The browser runs locally on Alienware. We probe the REAL Jetson monitoring
+endpoint before deciding whether to include a live segment. Simulated
+scenarios remain unmistakably labelled simulated.
 """
+import os
 from pathlib import Path
 import sys
 import time
+from urllib.request import urlopen
+from urllib.error import URLError
 
 from playwright.sync_api import sync_playwright, Error as PlaywrightError
 
 BASE_URL = "http://127.0.0.1:8507"
-REPOSITORY = "https://github.com/harishp647/edgegraph-ai-relate-hackathon"
-OUT = Path(__file__).resolve().parent / "recordings"
-OUT.mkdir(parents=True, exist_ok=True)
+JETSON_IP = os.getenv("JETSON_IP", "192.168.1.170")
+REPO_URL = "https://github.com/harishp647/edgegraph-ai-relate-hackathon"
+OUTPUT = Path(__file__).resolve().parent / "recordings"
+OUTPUT.mkdir(parents=True, exist_ok=True)
 
 
-def show_scenario(page, key, expected):
-    url = f"{BASE_URL}/?scenario={key}"
-    print(f"Opening {url}", flush=True)
+def jetson_monitoring_reachable():
+    """True only when a real, correctly shaped monitoring response is received."""
+    try:
+        with urlopen(f"http://{JETSON_IP}:8000/system-info", timeout=5) as response:
+            import json
+            data = json.load(response)
+        return (
+            data.get("status") == "online"
+            and isinstance(data.get("cpu_usage_percent"), (int, float))
+            and isinstance(data.get("ram_usage_percent"), (int, float))
+        )
+    except (URLError, OSError, ValueError, TypeError) as exc:
+        print("Live Jetson preflight not confirmed:", exc, flush=True)
+        return False
+
+
+def show(page, params, expected):
+    url = BASE_URL + "/?" + params
+    print("Loading", url, flush=True)
     page.goto(url, wait_until="domcontentloaded", timeout=20000)
     page.get_by_text("Knowledge graph nodes", exact=True).wait_for(timeout=20000)
-    page.get_by_text("SIMULATED DEMO:", exact=False).wait_for(timeout=20000)
     page.get_by_text(expected, exact=False).last.wait_for(timeout=20000)
-    page.wait_for_timeout(1200)
+    page.wait_for_timeout(700)
+
+
+def scroll_to(page, text):
+    page.get_by_text(text, exact=False).last.scroll_into_view_if_needed(timeout=10000)
 
 
 def record():
+    live_ok = jetson_monitoring_reachable()
+    print(
+        "Jetson segment: " + ("REAL monitoring / service-health view" if live_ok else
+                             "capability overview in SIMULATED mode — Jetson not reachable"),
+        flush=True,
+    )
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=False)
         context = browser.new_context(
             viewport={"width": 1440, "height": 900},
             device_scale_factor=1,
-            record_video_dir=str(OUT),
+            record_video_dir=str(OUTPUT),
             record_video_size={"width": 1440, "height": 900},
         )
         page = context.new_page()
         video = page.video
-        finished = False
+        complete = False
+        start = time.perf_counter()
         try:
-            # 0–18 seconds: show dashboard and graph counts.
-            show_scenario(page, "llm_offline", "LLM Gateway → DEPENDS_ON → llama.cpp")
+            # Opening: real Relate knowledge graph, SIMULATED incident.
+            show(page, "scenario=llm_offline&mode=demo", "SIMULATED DEMO:")
             page.evaluate("window.scrollTo(0, 0)")
-            print("Scene 1: Relate graph overview", flush=True)
+            print("Scene 1 — 15 graph nodes, 16 relationships", flush=True)
+            time.sleep(10)
+
+            # Multi-hop graph reasoning for LLM gateway.
+            scroll_to(page, "LLM Gateway → DEPENDS_ON → llama.cpp")
+            print("Scene 2 — Cypher LLM Gateway -> llama.cpp -> Qwen", flush=True)
+            time.sleep(12)
+            scroll_to(page, "Check 1: Check llama.cpp health")
+            time.sleep(10)
+
+            # Alternative symptom and corresponding graph-proposed action.
+            show(page, "scenario=high_ram&mode=demo", "SIMULATED DEMO:")
+            page.get_by_text("91.3%", exact=False).first.wait_for(timeout=12000)
+            scroll_to(page, "Inspect memory pressure")
+            print("Scene 3 — SIMULATED RAM pressure and graph check", flush=True)
+            time.sleep(16)
+
+            # Jetson-specific features: CPU/RAM/GPU and optional services.
+            if live_ok:
+                show(page, "scenario=llm_offline&mode=live", "LIVE MODE:")
+                # Live app performs actual HTTP calls on 8000, 8001 and 8002.
+                scroll_to(page, "Jetson Orin Nano — edge AI capabilities")
+                print("Scene 4 — REAL Jetson telemetry and API-health checks", flush=True)
+            else:
+                scroll_to(page, "Jetson Orin Nano — edge AI capabilities")
+                print("Scene 4 — Jetson capability descriptions (SIMULATED mode)", flush=True)
             time.sleep(18)
 
-            # 18–50 seconds: LLM gateway dependency path / recommended checks.
-            page.get_by_text("LLM Gateway → DEPENDS_ON → llama.cpp", exact=False).last.scroll_into_view_if_needed()
-            print("Scene 2: LLM gateway → llama.cpp → Qwen", flush=True)
-            time.sleep(17)
-            page.get_by_text("Check 1: Check llama.cpp health", exact=False).last.scroll_into_view_if_needed()
-            time.sleep(15)
+            # Relate is the hackathon core: visual inspection of persisted edges.
+            scroll_to(page, "3. Knowledge graph connections")
+            print("Scene 5 — stored Relate graph relationships", flush=True)
+            time.sleep(13)
 
-            # 50–78 seconds: independent high-RAM scenario.
-            show_scenario(page, "high_ram", "High Jetson RAM usage")
-            page.get_by_text("91.3%", exact=False).first.wait_for(timeout=12000)
-            page.get_by_text("Inspect memory pressure", exact=False).last.scroll_into_view_if_needed()
-            print("Scene 3: high Jetson RAM (SIMULATED)", flush=True)
-            time.sleep(26)
-
-            # 78–98 seconds: real persisted graph's edges.
-            page.get_by_text("3. Knowledge graph connections", exact=True).scroll_into_view_if_needed()
-            print("Scene 4: persistent graph connections", flush=True)
-            time.sleep(20)
-
-            # 98–113 seconds: show project repo (optional noncritical transition).
+            # Reproducibility: link to public source code.
             try:
-                page.goto(REPOSITORY, wait_until="domcontentloaded", timeout=10000)
-                print("Scene 5: GitHub project", flush=True)
+                page.goto(REPO_URL, wait_until="domcontentloaded", timeout=7000)
+                print("Scene 6 — public GitHub repository", flush=True)
+                time.sleep(8)
             except PlaywrightError:
-                print("GitHub unavailable; finishing with dashboard", flush=True)
-                page.goto(f"{BASE_URL}/?scenario=llm_offline", wait_until="domcontentloaded", timeout=20000)
-                page.get_by_text("Knowledge graph nodes", exact=True).wait_for(timeout=20000)
-            time.sleep(15)
-            finished = True
+                print("GitHub navigation skipped; local dashboard remains the demo source.", flush=True)
+            complete = True
         except Exception:
-            print("A scene failed; saving diagnostic screenshot and any captured video.", file=sys.stderr)
+            print("A scene failed; preserving captured video and diagnostics.", file=sys.stderr)
             try:
-                page.screenshot(path=str(OUT / "recording-error.png"), full_page=True, timeout=3000)
+                page.screenshot(path=str(OUTPUT / "recording-error.png"), full_page=True, timeout=3000)
             except PlaywrightError:
                 pass
             raise
         finally:
-            # Playwright must close the context to flush the WebM recording.
             try:
-                context.close()
+                context.close()  # Flushes video to disk.
             except PlaywrightError as exc:
-                print("Browser was closed before recording finalized:", exc, file=sys.stderr)
+                print("Browser context closed unexpectedly:", exc, file=sys.stderr)
             try:
-                if video:
-                    print("Recording file:", video.path(), flush=True)
+                print("Recorded file:", video.path(), flush=True)
             except PlaywrightError:
-                print("The browser closed before the recording path could be retrieved.", file=sys.stderr)
+                print("Video path unavailable; inspect recordings/.", file=sys.stderr)
             try:
                 browser.close()
             except PlaywrightError:
                 pass
-            if finished:
-                print("Recording scenes completed. Review the .webm before submission.", flush=True)
+            elapsed = time.perf_counter() - start
+            print(f"Elapsed recording: {elapsed:.1f} seconds", flush=True)
+            if elapsed > 120:
+                print("IMPORTANT: Trim exported video to <=120 seconds in Clipchamp.", flush=True)
+            if complete:
+                print("All scenes completed. Review before publishing.", flush=True)
 
 
 if __name__ == "__main__":
