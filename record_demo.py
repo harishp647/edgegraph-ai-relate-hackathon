@@ -1,30 +1,28 @@
-"""Record a ~115-second, silent, reproducible EdgeGraph AI demo with Playwright.
+"""Record a silent ~110-second EdgeGraph AI hackathon demonstration.
 
-Run on Alienware using .venv-recording, while Streamlit runs at localhost:8507.
-The generated .webm video is saved under recordings/ after the browser closes.
-Narrate separately using ElevenLabs; combine using Clipchamp.
+Uses deterministic Streamlit query parameters rather than dropdown selectors.
+Run while Streamlit is serving localhost:8507. Video saved under recordings/.
 """
 from pathlib import Path
 import sys
 import time
-from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+
+from playwright.sync_api import sync_playwright, Error as PlaywrightError
 
 BASE_URL = "http://127.0.0.1:8507"
-REPO_URL = "https://github.com/harishp647/edgegraph-ai-relate-hackathon"
-OUTPUT = Path(__file__).resolve().parent / "recordings"
-OUTPUT.mkdir(exist_ok=True)
+REPOSITORY = "https://github.com/harishp647/edgegraph-ai-relate-hackathon"
+OUT = Path(__file__).resolve().parent / "recordings"
+OUT.mkdir(parents=True, exist_ok=True)
 
 
-def pause(seconds):
-    time.sleep(seconds)
-
-
-def choose_scenario(page, name):
-    """Streamlit selectbox is a combobox; wait for the results to rerender."""
-    page.get_by_role("combobox").first.click()
-    page.get_by_role("option", name=name, exact=True).click()
-    page.get_by_text(name, exact=True).first.wait_for(timeout=12000)
-    page.wait_for_timeout(1600)
+def show_scenario(page, key, expected):
+    url = f"{BASE_URL}/?scenario={key}"
+    print(f"Opening {url}", flush=True)
+    page.goto(url, wait_until="domcontentloaded", timeout=20000)
+    page.get_by_text("Knowledge graph nodes", exact=True).wait_for(timeout=20000)
+    page.get_by_text("SIMULATED DEMO:", exact=False).wait_for(timeout=20000)
+    page.get_by_text(expected, exact=False).last.wait_for(timeout=20000)
+    page.wait_for_timeout(1200)
 
 
 def record():
@@ -33,51 +31,73 @@ def record():
         context = browser.new_context(
             viewport={"width": 1440, "height": 900},
             device_scale_factor=1,
-            record_video_dir=str(OUTPUT),
+            record_video_dir=str(OUT),
             record_video_size={"width": 1440, "height": 900},
         )
         page = context.new_page()
         video = page.video
+        finished = False
         try:
-            page.goto(BASE_URL, wait_until="domcontentloaded", timeout=25000)
-            page.get_by_text("Knowledge graph nodes", exact=True).wait_for(timeout=25000)
-            page.get_by_text("SIMULATED DEMO:", exact=False).wait_for(timeout=15000)
-            print("Dashboard loaded. Starting silent screen recording...")
-
-            # 0:00–0:18 — graph size and problem statement.
+            # 0–18 seconds: show dashboard and graph counts.
+            show_scenario(page, "llm_offline", "LLM Gateway → DEPENDS_ON → llama.cpp")
             page.evaluate("window.scrollTo(0, 0)")
-            pause(18)
+            print("Scene 1: Relate graph overview", flush=True)
+            time.sleep(18)
 
-            # 0:18–0:52 — simulate LLM failure and inspect multihop connections.
-            choose_scenario(page, "LLM Gateway unavailable")
-            page.get_by_text("LLM Gateway → DEPENDS_ON → llama.cpp", exact=False).wait_for(timeout=15000)
-            page.get_by_text("LLM Gateway → DEPENDS_ON → llama.cpp", exact=False).first.scroll_into_view_if_needed()
-            pause(15)
-            page.get_by_text("Check 1: Check llama.cpp health on port 8080", exact=False).first.scroll_into_view_if_needed()
-            pause(15)
+            # 18–50 seconds: LLM gateway dependency path / recommended checks.
+            page.get_by_text("LLM Gateway → DEPENDS_ON → llama.cpp", exact=False).last.scroll_into_view_if_needed()
+            print("Scene 2: LLM gateway → llama.cpp → Qwen", flush=True)
+            time.sleep(17)
+            page.get_by_text("Check 1: Check llama.cpp health", exact=False).last.scroll_into_view_if_needed()
+            time.sleep(15)
 
-            # 0:52–1:19 — high RAM symptoms and recommended checks.
-            choose_scenario(page, "High Jetson RAM usage")
-            page.get_by_text("Inspect memory pressure", exact=False).first.scroll_into_view_if_needed()
-            pause(24)
+            # 50–78 seconds: independent high-RAM scenario.
+            show_scenario(page, "high_ram", "High Jetson RAM usage")
+            page.get_by_text("91.3%", exact=False).first.wait_for(timeout=12000)
+            page.get_by_text("Inspect memory pressure", exact=False).last.scroll_into_view_if_needed()
+            print("Scene 3: high Jetson RAM (SIMULATED)", flush=True)
+            time.sleep(26)
 
-            # 1:19–1:39 — real, persisted graph relationships.
+            # 78–98 seconds: real persisted graph's edges.
             page.get_by_text("3. Knowledge graph connections", exact=True).scroll_into_view_if_needed()
-            pause(20)
+            print("Scene 4: persistent graph connections", flush=True)
+            time.sleep(20)
 
-            # 1:39–1:54 — show the public repository/documentation.
-            page.goto(REPO_URL, wait_until="domcontentloaded", timeout=25000)
-            pause(15)
+            # 98–113 seconds: show project repo (optional noncritical transition).
+            try:
+                page.goto(REPOSITORY, wait_until="domcontentloaded", timeout=10000)
+                print("Scene 5: GitHub project", flush=True)
+            except PlaywrightError:
+                print("GitHub unavailable; finishing with dashboard", flush=True)
+                page.goto(f"{BASE_URL}/?scenario=llm_offline", wait_until="domcontentloaded", timeout=20000)
+                page.get_by_text("Knowledge graph nodes", exact=True).wait_for(timeout=20000)
+            time.sleep(15)
+            finished = True
+        except Exception:
+            print("A scene failed; saving diagnostic screenshot and any captured video.", file=sys.stderr)
+            try:
+                page.screenshot(path=str(OUT / "recording-error.png"), full_page=True, timeout=3000)
+            except PlaywrightError:
+                pass
+            raise
         finally:
-            context.close()  # Required: flush and finalize Playwright video.
-            if video:
-                print("Video saved:", video.path())
-            browser.close()
+            # Playwright must close the context to flush the WebM recording.
+            try:
+                context.close()
+            except PlaywrightError as exc:
+                print("Browser was closed before recording finalized:", exc, file=sys.stderr)
+            try:
+                if video:
+                    print("Recording file:", video.path(), flush=True)
+            except PlaywrightError:
+                print("The browser closed before the recording path could be retrieved.", file=sys.stderr)
+            try:
+                browser.close()
+            except PlaywrightError:
+                pass
+            if finished:
+                print("Recording scenes completed. Review the .webm before submission.", flush=True)
 
 
 if __name__ == "__main__":
-    try:
-        record()
-    except (PlaywrightTimeoutError, Exception) as exc:
-        print("Recording stopped due to an error:", exc, file=sys.stderr)
-        raise
+    record()
