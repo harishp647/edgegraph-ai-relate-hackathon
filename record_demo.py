@@ -86,7 +86,9 @@ def record():
             # Alternative symptom and corresponding graph-proposed action.
             show(page, "scenario=high_ram&mode=demo", "SIMULATED DEMO:")
             page.get_by_text("91.3%", exact=False).first.wait_for(timeout=12000)
-            scroll_to(page, "Inspect memory pressure")
+            # The text inside the Streamlit expander can be hidden or unstable
+            # during rerenders. Scroll to the visible section heading instead.
+            page.get_by_role("heading", name="2. Cypher dependency analysis").scroll_into_view_if_needed(timeout=12000)
             print("Scene 3 — SIMULATED RAM pressure and graph check", flush=True)
             time.sleep(16)
 
