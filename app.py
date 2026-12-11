@@ -39,7 +39,14 @@ c.metric("Graph storage", "Persistent .rl")
 st.caption("Node and relationship counts are queried from Relate. The graph file is created locally, not committed.")
 
 names = {entry["name"]: entry["key"] for entry in cases}
-choice = st.selectbox("What-if scenario (for demo)", list(names), index=0)
+# Accept a shareable demo URL, e.g. /?scenario=high_ram.
+# This keeps browser recording independent of fragile Streamlit dropdown selectors.
+requested_case = st.query_params.get("scenario", "")
+case_names = list(names)
+default_index = next(
+    (i for i, label in enumerate(case_names) if names[label] == requested_case), 0
+)
+choice = st.selectbox("What-if scenario (for demo)", case_names, index=default_index)
 if mode == "Demo (simulated)":
     status = demo_status(names[choice])
     st.warning("SIMULATED DEMO: No actual Jetson metrics or service checks are used.")
