@@ -8,3 +8,5 @@ venv/
 *.rl.*
 data/
 .streamlit/secrets.toml
+.venv-recording/
+recordings/
